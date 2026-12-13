@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>肺量計實驗室 Spirometry Lab</title>
+<style>
+:root{--bg:#0e1622;--card:#182335;--ink:#e9f0f8;--mut:#9db2c8;--acc:#38b6a5;--acc2:#ffb454;--warn:#ffd166;--line:#2b3c55;--bad:#ff7b7b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+header{padding:20px 16px 4px;max-width:1080px;margin:auto}
+h1{margin:0;font-size:1.55rem}
+.sub{color:var(--mut);margin:4px 0 0}
+main{max-width:1080px;margin:auto;padding:12px 16px 32px;display:grid;gap:14px}
+.disclaimer{background:#3a2b12;border:1px solid var(--warn);color:#ffe9b8;border-radius:10px;padding:10px 14px;font-size:.95rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{margin:0 0 8px;font-size:1.12rem}
+.card h3{margin:14px 0 6px;font-size:1rem}
+p{margin:6px 0}
+.mut{color:var(--mut);font-size:.92rem}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+button{background:#22344f;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;font-size:.95rem}
+button.on{background:var(--acc);border-color:var(--acc);color:#06231f;font-weight:700}
+button:hover{filter:brightness(1.15)}
+canvas{width:100%;height:auto;display:block;background:#0a111d;border:1px solid var(--line);border-radius:10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.grid2{grid-template-columns:1fr}}
+.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 22px;margin-top:8px}
+.sliders label{display:block;font-size:.95rem}
+.sliders output{color:var(--acc2);font-weight:700}
+input[type=range]{width:100%}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-top:10px}
+.stat{background:#101a2a;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:1.22rem;color:var(--acc)}
+.stat span{font-size:.84rem;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.volbar{display:flex;height:44px;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:8px 0;font-size:.78rem}
+.volbar div{display:flex;align-items:center;justify-content:center;color:#0a111d;font-weight:700;min-width:0;overflow:hidden;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.9rem;color:var(--mut);margin-top:6px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:10px}
+footer{max-width:1080px;margin:auto;padding:0 16px 36px;color:var(--mut);font-size:.9rem}
+@media(max-width:560px){h1{font-size:1.3rem}.stat b{font-size:1.05rem}}
+</style>
+</head>
+<body>
+<header>
+<h1>🫁 肺量計實驗室</h1>
+<p class="sub">Spirometry Lab — 肺容積、流速–容積曲線、阻塞型 vs 限制型（教學模型）</p>
+</header>
+<main>
+<div class="disclaimer" role="alert">⚠️ <strong>非醫療建議：</strong>本站僅供教育用途，非醫療建議，不能用於診斷或治療。所有數值皆為簡化教學模型的<strong>示意值</strong>，不能取代正式肺功能檢查與醫師判讀；呼吸不適請就醫。</div>
+
+<section class="card">
+<h2>模擬器</h2>
+<div class="btns" id="presets"></div>
+<div class="grid2">
+<div>
+<canvas id="fvCanvas" width="520" height="400" aria-label="流速容積曲線"></canvas>
+<div class="legend"><span><span class="dot" style="background:#38b6a5"></span>目前曲線</span>
+<span><span class="dot" style="background:#8a97ad"></span>正常對照（虛線）</span>
+<span>上半：用力呼氣；下半：吸氣回路</span></div>
+</div>
+<div>
+<canvas id="vtCanvas" width="520" height="400" aria-label="容積時間曲線"></canvas>
+<div class="legend"><span>標記 1 秒處容積＝FEV1，曲線平台＝FVC</span></div>
+</div>
+</div>
+<div class="sliders">
+<label>肺順應性 Compliance：<output id="oC"></output> L/cmH₂O
+<input type="range" id="sC" min="0.04" max="0.40" step="0.01" value="0.20"></label>
+<label>氣道阻力 Resistance：<output id="oR"></output> cmH₂O/(L/s)
+<input type="range" id="sR" min="0.8" max="9" step="0.1" value="2"></label>
+<label>呼氣用力程度 Effort：<output id="oE"></output>%
+<input type="range" id="sE" min="40" max="120" step="5" value="100"></label>
+</div>
+<label class="chk"><input type="checkbox" id="chkBD"> 支氣管擴張劑後（示意：氣道阻力 ×0.62）</label>
+<div class="stats" id="stats"></div>
+<p id="interp" style="font-weight:700"></p>
+<p class="mut" id="note"></p>
+</section>
+
+<section class="card">
+<h2>肺容積與肺容量（示意值，依目前預設）</h2>
+<div class="volbar" id="volBar"></div>
+<div class="legend">
+<span><span class="dot" style="background:#5b7fa6"></span>RV 殘氣容積</span>
+<span><span class="dot" style="background:#38b6a5"></span>ERV 呼氣儲備容積</span>
+<span><span class="dot" style="background:#ffb454"></span>TV 潮氣容積</span>
+<span><span class="dot" style="background:#ff7b9c"></span>IRV 吸氣儲備容積</span>
+</div>
+<table id="volTable"></table>
+<p class="mut">注意：一般肺量計（spirometry）只能量到可呼出/吸入的容積，<strong>量不到 RV</strong>，因此 TLC 與 FRC 需用體積描記法（body plethysmography）或氣體稀釋法測量；上表 RV/TLC/FRC 為教學示意值。</p>
+</section>
+
+<section class="card">
+<h2>判讀概念（教育示意）</h2>
+<table>
+<tr><th>型態</th><th>典型變化（示意）</th><th>曲線特徵</th><th>教學例子</th></tr>
+<tr><td><strong>阻塞型</strong> Obstructive</td><td>FEV1 下降較多，FEV1/FVC &lt; 0.70；RV/FRC 上升（空氣滯留）</td><td>流速–容積曲線呼氣支「凹陷」（scooped），容積–時間曲線上升緩慢、拖長</td><td>氣喘、COPD</td></tr>
+<tr><td><strong>限制型</strong> Restrictive</td><td>FVC 與 TLC 下降，FEV1/FVC 正常或偏高（≥0.70）</td><td>曲線形狀近正常但整體縮小、陡峭</td><td>肺纖維化、胸壁疾病</td></tr>
+<tr><td><strong>正常</strong></td><td>FEV1/FVC 約 0.75–0.85（年齡相關，示意）</td><td>呼氣支快速達 PEF 後近線性下降</td><td>—</td></tr>
+</table>
+<h3>FEV1、FVC 與比值</h3>
+<p><strong>FVC</strong>（用力肺活量）＝盡力吸飽後用力呼出的總容積；<strong>FEV1</strong>＝其中第 1 秒呼出的容積；<strong>FEV1/FVC</strong> 反映呼氣流速受限程度。實務判讀還需與依年齡、身高、性別計算的預測值（predicted）及正常下限（LLN）比較，本站 % 預測值以固定示意預測值計算（FEV1 3.6 L、FVC 4.6 L），不可用於真人判讀。</p>
+<h3>支氣管擴張劑反應（概念）</h3>
+<p>給予支氣管擴張劑後若 FEV1 明顯上升，提示氣流受限具可逆性（氣喘的教學特徵）。勾選上方「支氣管擴張劑後」開關，模型會降低氣道阻力並顯示 FEV1 變化百分比（示意）；臨床判讀標準請查正式指引，本站不提供診斷門檻。</p>
+<h3>用力程度的影響</h3>
+<p>肺量計是「用力依賴」的檢查：起始爆發不足會低估 PEF 與 FEV1，提早停止會低估 FVC 並使比值假性偏高。把 Effort 滑桿調低觀察變化。</p>
+</section>
+
+<section class="card">
+<h2>模型說明（誠實標示）</h2>
+<p>本模型為雙腔室指數排空模型：肺分為快、慢兩個腔室，各自以時間常數 τ（與阻力 × 順應性成正比）指數排空，流速另受用力程度的上限（flow limitation 以 tanh 平滑截斷）約束，以數值積分（dt = 0.002 s）產生流速–容積與容積–時間曲線，再由曲線量測 FEV1、FVC、PEF。真實肺力學包含氣道塌陷、容積依賴的阻力、氣體壓縮等，本模型皆未納入；預設容積為教科書等級的示意值，不對應任何個人。</p>
+</section>
+</main>
+<footer>
+<p>本站僅供教育用途，非醫療建議，不能用於診斷或治療。Educational only — not medical advice. 所有模擬數值為教學模型示意值。</p>
+<p>單一 HTML 檔案、無外部相依、可離線使用。</p>
+</footer>
+
+<script>
+'use strict';
+// Illustrative predicted values (teaching only, NOT GLI reference equations)
+var PRED={fev1:3.6,fvc:4.6};
+
+var PRESETS=[
+ {id:'normal',label:'正常',TLC:6.0,RV:1.2,TV:0.5,IRV:3.1,compliance:0.20,resistance:2.0,slowFrac:0.25,
+  note:'正常示意：FEV1/FVC 約 0.80，呼氣支快速上升至 PEF 後平順下降。'},
+ {id:'obstructive',label:'阻塞型（氣喘/COPD 示意）',TLC:6.8,RV:2.9,TV:0.5,IRV:1.9,compliance:0.24,resistance:3.8,slowFrac:0.40,
+  note:'阻塞型示意：氣道阻力上升、慢腔室比例增加，FEV1/FVC 明顯下降，RV/FRC 上升（空氣滯留）。勾選支氣管擴張劑看可逆性概念。'},
+ {id:'restrictive',label:'限制型（肺纖維化示意）',TLC:3.8,RV:1.0,TV:0.4,IRV:1.4,compliance:0.08,resistance:3.6,slowFrac:0.30,
+  note:'限制型示意：順應性下降、TLC 與 FVC 縮小，但 FEV1/FVC 正常或偏高，曲線陡峭而小。'}
+];
+function presetById(id){for(var i=0;i<PRESETS.length;i++)if(PRESETS[i].id===id)return PRESETS[i];return null;}
+
+function volumes(p){
+  var VC=p.TLC-p.RV, IC=p.TV+p.IRV, ERV=VC-IC, FRC=p.RV+ERV;
+  return {TV:p.TV,IRV:p.IRV,ERV:ERV,RV:p.RV,VC:VC,TLC:p.TLC,FRC:FRC,IC:IC};
+}
+
+// Two-compartment exponential emptying with effort-limited flow.
+// tau_i proportional to resistance x compliance.
+function simulate(p){
+  p=p||{};
+  var base=presetById(p.preset||'normal')||PRESETS[0];
+  var TLC=p.TLC!=null?p.TLC:base.TLC, RV=p.RV!=null?p.RV:base.RV;
+  var C=p.compliance!=null?p.compliance:base.compliance;
+  var R=p.resistance!=null?p.resistance:base.resistance;
+  if(p.bronchodilator)R*=0.62;
+  var effort=p.effort!=null?p.effort:1;
+  var slowFrac=p.slowFrac!=null?p.slowFrac:base.slowFrac;
+  var VC=TLC-RV;
+  var rc=R*C;                       // resistance x compliance (s scale)
+  var tauFast=1.1*rc/Math.sqrt(effort), tauSlow=3.4*rc/Math.sqrt(effort);
+  var flowMax=13*effort;             // L/s, effort-dependent flow ceiling
+  var dt=0.002, dur=p.dur||10;
+  var vFast=VC*(1-slowFrac), vSlow=VC*slowFrac;
+  var T=[],VOL=[],FLOW=[];
+  var fev1=null,pef=0,t=0;
+  for(t=0;t<=dur;t+=dt){
+    var raw=vFast/tauFast+vSlow/tauSlow;
+    var flow=flowMax*Math.tanh(raw/flowMax);
+    var exhaled=VC-(vFast+vSlow);
+    if(flow>pef)pef=flow;
+    if(fev1===null&&t>=1)fev1=exhaled;
+    if(Math.round(t/dt)%5===0){T.push(t);VOL.push(exhaled);FLOW.push(flow);}
+    var scale=raw>0?flow/raw:0;
+    vFast-=vFast/tauFast*scale*dt;
+    vSlow-=vSlow/tauSlow*scale*dt;
+    if(vFast<0)vFast=0; if(vSlow<0)vSlow=0;
+  }
+  var fvc=VC-(vFast+vSlow);
+  if(fev1===null)fev1=fvc;
+  // Inspiratory limb (illustrative sine-shaped return to TLC)
+  var insp=[],i,N=60;
+  for(i=0;i<=N;i++){
+    var u=i/N;
+    insp.push({vol:fvc*(1-u),flow:-0.55*pef*Math.sin(Math.PI*u)-0.01});
+  }
+  return {t:T,vol:VOL,flow:FLOW,insp:insp,fvc:fvc,fev1:fev1,
+    ratio:fvc>0?fev1/fvc:0,pef:pef,VC:VC,tauFast:tauFast,tauSlow:tauSlow,
+    resistance:R,compliance:C,effort:effort,
+    fev1PctPred:fev1/PRED.fev1*100,fvcPctPred:fvc/PRED.fvc*100};
+}
+
+function classify(ratio,fvcPctPred){
+  if(ratio<0.70)return 'obstructive';
+  if(fvcPctPred<80)return 'restrictive-like';
+  return 'normal';
+}
+function bronchodilatorResponse(p){
+  var pre=simulate(Object.assign({},p,{bronchodilator:false}));
+  var post=simulate(Object.assign({},p,{bronchodilator:true}));
+  return {pre:pre,post:post,
+    fev1ChangePct:pre.fev1>0?(post.fev1-pre.fev1)/pre.fev1*100:0,
+    fev1ChangeMl:(post.fev1-pre.fev1)*1000};
+}
+
+var state={preset:'normal',compliance:0.20,resistance:2.0,effort:1,bronchodilator:false,
+           result:null,baseline:null};
+function $(id){return document.getElementById(id);}
+function fmt(x,d){return x==null||!isFinite(x)?'—':x.toFixed(d==null?2:d);}
+
+function axes(ctx,W,H,xMax,yMin,yMax,xLabel,yLabel){
+  var L=46,R=12,Tp=14,B=36,pw=W-L-R,ph=H-Tp-B;
+  ctx.strokeStyle='#2b3c55';ctx.fillStyle='#9db2c8';ctx.font='11px system-ui';ctx.lineWidth=1;
+  var i;
+  for(i=0;i<=4;i++){var gy=yMin+(yMax-yMin)*i/4,y=Tp+ph-(gy-yMin)/(yMax-yMin)*ph;
+    ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+pw,y);ctx.stroke();
+    ctx.fillText(gy.toFixed(Math.abs(gy)<2&&gy%1?1:0),10,y+4);}
+  for(i=0;i<=5;i++){var gx=xMax*i/5;
+    ctx.fillText(gx.toFixed(gx%1?1:0),L+gx/xMax*pw-6,H-20);}
+  ctx.fillText(xLabel,L+pw-86,H-5);
+  ctx.save();ctx.translate(13,Tp+ph/2);ctx.rotate(-Math.PI/2);
+  ctx.fillText(yLabel,-34,0);ctx.restore();
+  return {L:L,T:Tp,pw:pw,ph:ph,
+    X:function(v){return L+v/xMax*pw;},
+    Y:function(v){return Tp+ph-(v-yMin)/(yMax-yMin)*ph;}};
+}
+function drawFV(){
+  var c=$('fvCanvas');if(!c||!c.getContext)return;
+  var ctx=c.getContext('2d');if(!ctx)return;
+  var r=state.result,b=state.baseline;
+  var xMax=Math.max(r.fvc,b?b.fvc:0)*1.12;
+  var yMax=Math.max(r.pef,b?b.pef:0)*1.15;
+  ctx.clearRect(0,0,c.width,c.height);
+  var ax=axes(ctx,c.width,c.height,xMax,-yMax*0.62,yMax,'呼出容積 (L)','流速 (L/s)');
+  ctx.strokeStyle='#54678a';ctx.beginPath();
+  ctx.moveTo(ax.L,ax.Y(0));ctx.lineTo(ax.L+ax.pw,ax.Y(0));ctx.stroke();
+  function loop(res,color,dash){
+    ctx.strokeStyle=color;ctx.lineWidth=2.2;ctx.setLineDash(dash||[]);
+    ctx.beginPath();
+    var i;
+    for(i=0;i<res.vol.length;i++){
+      var px=ax.X(res.vol[i]),py=ax.Y(res.flow[i]);
+      if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+    }
+    for(i=0;i<res.insp.length;i++)ctx.lineTo(ax.X(res.insp[i].vol),ax.Y(res.insp[i].flow));
+    ctx.stroke();ctx.setLineDash([]);
+  }
+  if(b&&state.preset!=='normal')loop(b,'#8a97ad',[6,5]);
+  loop(r,'#38b6a5');
+}
+function drawVT(){
+  var c=$('vtCanvas');if(!c||!c.getContext)return;
+  var ctx=c.getContext('2d');if(!ctx)return;
+  var r=state.result,b=state.baseline;
+  var yMax=Math.max(r.fvc,b?b.fvc:0)*1.12;
+  ctx.clearRect(0,0,c.width,c.height);
+  var ax=axes(ctx,c.width,c.height,8,0,yMax,'時間 (s)','呼出容積 (L)');
+  function line(res,color,dash){
+    ctx.strokeStyle=color;ctx.lineWidth=2.2;ctx.setLineDash(dash||[]);
+    ctx.beginPath();
+    for(var i=0;i<res.t.length&&res.t[i]<=8;i++){
+      var px=ax.X(res.t[i]),py=ax.Y(res.vol[i]);
+      if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+    }
+    ctx.stroke();ctx.setLineDash([]);
+  }
+  if(b&&state.preset!=='normal')line(b,'#8a97ad',[6,5]);
+  line(r,'#38b6a5');
+  // FEV1 marker at t=1
+  ctx.strokeStyle='#ffb454';ctx.setLineDash([4,4]);ctx.beginPath();
+  ctx.moveTo(ax.X(1),ax.Y(0));ctx.lineTo(ax.X(1),ax.Y(r.fev1));
+  ctx.lineTo(ax.L,ax.Y(r.fev1));ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#ffb454';ctx.font='bold 12px system-ui';
+  ctx.fillText('FEV1',ax.X(1)+5,ax.Y(r.fev1)-6);
+  ctx.fillText('FVC',ax.X(6.6),ax.Y(r.fvc)-6);
+}
+function renderVolumes(){
+  var v=volumes(presetById(state.preset));
+  var segs=[['RV',v.RV,'#5b7fa6'],['ERV',v.ERV,'#38b6a5'],['TV',v.TV,'#ffb454'],['IRV',v.IRV,'#ff7b9c']];
+  $('volBar').innerHTML=segs.map(function(s){
+    return '<div style="background:'+s[2]+';width:'+(s[1]/v.TLC*100)+'%">'+s[0]+' '+fmt(s[1],1)+'</div>';
+  }).join('');
+  var rows=[
+    ['TV 潮氣容積',v.TV,'平靜呼吸一次的容積'],
+    ['IRV 吸氣儲備容積',v.IRV,'平靜吸氣後還能再吸入的容積'],
+    ['ERV 呼氣儲備容積',v.ERV,'平靜呼氣後還能再呼出的容積'],
+    ['RV 殘氣容積',v.RV,'用力呼氣後仍留在肺內的容積（肺量計量不到）'],
+    ['IC 吸氣容量 = TV+IRV',v.IC,''],
+    ['FRC 功能殘氣容量 = ERV+RV',v.FRC,'平靜呼氣末肺內容積'],
+    ['VC 肺活量 = IRV+TV+ERV',v.VC,''],
+    ['TLC 肺總量 = VC+RV',v.TLC,'肺內最大容積']
+  ];
+  $('volTable').innerHTML='<tr><th>項目</th><th>容積 (L, 示意)</th><th>說明</th></tr>'+
+    rows.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+fmt(r[1])+'</td><td>'+r[2]+'</td></tr>';}).join('');
+}
+function render(){
+  var p={preset:state.preset,compliance:state.compliance,resistance:state.resistance,
+         effort:state.effort,bronchodilator:state.bronchodilator};
+  var r=simulate(p);state.result=r;
+  $('oC').textContent=fmt(state.compliance);
+  $('oR').textContent=fmt(state.resistance,1);
+  $('oE').textContent=Math.round(state.effort*100);
+  var stats=[
+    [fmt(r.fev1)+' L','FEV1（示意）'],
+    [fmt(r.fvc)+' L','FVC（示意）'],
+    [fmt(r.ratio),'FEV1/FVC'],
+    [fmt(r.pef,1)+' L/s','PEF（示意）'],
+    [fmt(r.fev1PctPred,0)+'%','FEV1 %預測（示意）'],
+    [fmt(r.fvcPctPred,0)+'%','FVC %預測（示意）']
+  ];
+  $('stats').innerHTML=stats.map(function(s){
+    return '<div class="stat"><b>'+s[0]+'</b><span>'+s[1]+'</span></div>';}).join('');
+  var cls=classify(r.ratio,r.fvcPctPred);
+  var txt=cls==='obstructive'?'型態判讀（示意）：FEV1/FVC < 0.70，屬阻塞型型態。'
+    :cls==='restrictive-like'?'型態判讀（示意）：FVC 偏低但比值正常，屬限制型型態（需 TLC 確認）。'
+    :'型態判讀（示意）：比值與 FVC 皆在示意正常範圍。';
+  if(state.bronchodilator){
+    var bd=bronchodilatorResponse({preset:state.preset,compliance:state.compliance,
+      resistance:state.resistance,effort:state.effort});
+    txt+=' 支氣管擴張劑後 FEV1 變化（示意）：+'+fmt(bd.fev1ChangeMl,0)+' mL（+'+fmt(bd.fev1ChangePct,1)+'%）。';
+  }
+  $('interp').textContent=txt;
+  drawFV();drawVT();renderVolumes();
+}
+function applyPreset(id){
+  var p=presetById(id);if(!p)return null;
+  state.preset=id;state.compliance=p.compliance;state.resistance=p.resistance;
+  state.effort=1;state.bronchodilator=false;
+  $('sC').value=p.compliance;$('sR').value=p.resistance;$('sE').value=100;
+  $('chkBD').checked=false;
+  var btns=$('presets').children,i;
+  for(i=0;i<btns.length;i++)btns[i].className=btns[i].dataset.id===id?'on':'';
+  $('note').textContent=p.note;
+  render();
+  return state.result;
+}
+function init(){
+  var box=$('presets');
+  PRESETS.forEach(function(p){
+    var b=document.createElement('button');
+    b.textContent=p.label;b.dataset.id=p.id;b.type='button';
+    b.addEventListener('click',function(){applyPreset(p.id);});
+    box.appendChild(b);
+  });
+  $('sC').addEventListener('input',function(){state.compliance=parseFloat(this.value);render();});
+  $('sR').addEventListener('input',function(){state.resistance=parseFloat(this.value);render();});
+  $('sE').addEventListener('input',function(){state.effort=parseFloat(this.value)/100;render();});
+  $('chkBD').addEventListener('change',function(){state.bronchodilator=this.checked;render();});
+  state.baseline=simulate({preset:'normal'});
+  applyPreset('normal');
+}
+window.__app={simulate:simulate,volumes:volumes,classify:classify,
+  bronchodilatorResponse:bronchodilatorResponse,PRESETS:PRESETS,presetById:presetById,
+  applyPreset:applyPreset,state:state,PRED:PRED};
+if(document.getElementById('presets'))init();
+else document.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>
